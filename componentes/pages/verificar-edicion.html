@@ -2,16 +2,7 @@
 <html lang="es">
 
 <head>
-    <script>
-        /* Guard de acceso: invitados o usuarios sin token válido no pueden confirmar ediciones */
-        (function () {
-            var isGuest = localStorage.getItem('footlel_guest') === 'true';
-            var token = (localStorage.getItem('footlel_token') || '').trim();
-            if (isGuest || !token || token === 'null' || token === 'undefined') {
-                window.location.replace('menu.html');
-            }
-        })();
-    </script>
+    <script src="../../assets/scripts/auth-guard.js"></script>
     <!-- global-preferences.js goes FIRST, same as in menu.html, to read the prefs before render -->
     <script src="../../assets/scripts/global-preferences.js" defer></script>
     <meta charset="UTF-8">
@@ -261,11 +252,7 @@
         (function () {
             'use strict';
 
-            /* ── Validación de sesión / modo invitado (defensa adicional) ── */
-            const isGuestUser = localStorage.getItem('footlel_guest') === 'true';
-            const authToken = (localStorage.getItem('footlel_token') || '').trim();
-            if (isGuestUser || !authToken || authToken === 'null' || authToken === 'undefined') {
-                window.location.replace('menu.html');
+            if (window.FootlelAuthGuard && !window.FootlelAuthGuard.enforceRegisteredAccess('menu.html')) {
                 return;
             }
 
@@ -326,49 +313,7 @@
                 if (window.FootlelPrefs && typeof window.FootlelPrefs.formatBackendError === 'function') {
                     return window.FootlelPrefs.formatBackendError(rawMsg);
                 }
-                if (!rawMsg) return 'Ocurrió un error inesperado.';
-                let msg = String(rawMsg).trim();
-                if (msg.startsWith('{')) {
-                    try {
-                        const parsed = JSON.parse(msg);
-                        if (parsed && (parsed.detail || parsed.message)) {
-                            msg = String(parsed.detail || parsed.message).trim();
-                        }
-                    } catch (_) {}
-                }
-                msg = msg.replace(/^error(\s+de\s+[a-záéíóúñ\s]+)?:\s*/i, '');
-                msg = msg
-                    .replace(/\bcontrasenias\b/gi, 'contraseñas')
-                    .replace(/\bcontrasenia\b/gi, 'contraseña')
-                    .replace(/\binvalidos\b/gi, 'inválidos')
-                    .replace(/\binvalidas\b/gi, 'inválidas')
-                    .replace(/\binvalido\b/gi, 'inválido')
-                    .replace(/\binvalida\b/gi, 'inválida')
-                    .replace(/\bcodigos\b/gi, 'códigos')
-                    .replace(/\bcodigo\b/gi, 'código')
-                    .replace(/\bcorreo\s+electronico\b/gi, 'correo electrónico')
-                    .replace(/\belectronico\b/gi, 'electrónico')
-                    .replace(/\bnumeros\b/gi, 'números')
-                    .replace(/\bnumero\b/gi, 'número')
-                    .replace(/\btelefono\b/gi, 'teléfono')
-                    .replace(/\bsesion\b/gi, 'sesión')
-                    .replace(/\bverificacion\b/gi, 'verificación')
-                    .replace(/\bautenticacion\b/gi, 'autenticación')
-                    .replace(/\bconfiguracion\b/gi, 'configuración')
-                    .replace(/\binformacion\b/gi, 'información')
-                    .replace(/\bconexion\b/gi, 'conexión')
-                    .replace(/\boperacion\b/gi, 'operación')
-                    .replace(/\bmanana\b/gi, 'mañana')
-                    .replace(/\bminimo\b/gi, 'mínimo')
-                    .replace(/\bmaximo\b/gi, 'máximo')
-                    .replace(/\bexito\b/gi, 'éxito');
-                if (msg.length > 0) {
-                    msg = msg.charAt(0).toUpperCase() + msg.slice(1);
-                }
-                if (msg.length > 0 && !/[.!?]$/.test(msg)) {
-                    msg += '.';
-                }
-                return msg;
+                return rawMsg ? String(rawMsg).trim() : 'Ocurrió un error inesperado.';
             }
 
             function showVerifyError(rawMsg) {

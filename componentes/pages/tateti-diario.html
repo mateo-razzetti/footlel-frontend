@@ -216,6 +216,7 @@
 <!-- ═══════════════════════════════════════
      GAME LOGIC (Vanilla JS)
 ═══════════════════════════════════════ -->
+<script src="../../assets/scripts/tateti-shared.js"></script>
 <script>
 (function () {
     'use strict';
@@ -237,224 +238,16 @@
     const MAX_ROUNDS = 3;
     // "Best of 3" is won with MAJORITY (2 rounds), not by sweeping all 3.
     const ROUNDS_TO_WIN = Math.ceil(MAX_ROUNDS / 2);
-    const RESULT_DISPLAY_DELAY_MS = 3000;
-    const REACTION_POPUP_DURATION_MS = 2800;
-    const BUTTON_ERROR_DURATION_MS = 2000;
-    const AUTOCOMPLETE_MIN_CHARS = 2;
-    const AUTOCOMPLETE_MAX_RESULTS = 50;
-    const AUTOCOMPLETE_DEBOUNCE_MS = 100;
-    const DAILY_MODE_STORAGE_KEY = 'footlel_diario_jugado';
-    const PLAYERS_CSV_PATH = '../../assets/data/data-jugadores.txt';
-    const PLAYERS_CSV_ALT_PATH = '../../assets/data/data-1790367964874.csv';
-    const PLAYERS_CSV_URL = new URL(PLAYERS_CSV_PATH, window.location.href).href;
-    const PLAYERS_CSV_ALT_URL = new URL(PLAYERS_CSV_ALT_PATH, window.location.href).href;
-    const IMAGES_BASE_PATH = '../../assets/images';
-    const FALLBACK_SHIELD_IMG = new URL('../../assets/images/logo-oscuro.png', window.location.href).href;
-    // Real league folders (game_manager.py: leagues_name = ["premier",
-    // "bundesliga", "serie_a", "la_liga"]). The backend chooses a team from a
-    // broader pool than our local 17-club catalog, so a team outside that list
-    // needs to test which league folder contains its crest instead of assuming
-    // a single path (see resolveSingleCondition).
-    // NOTE: the real Bundesliga folder is "Equipo - Bundesliga" (singular),
-    // unlike the other three which are plural ("Equipos - X") — a real typo
-    // in the folder name that broke the 3 Bundesliga images.
-    const CLUB_LEAGUE_FOLDERS = ['Equipos - Premier League', 'Equipo - Bundesliga', 'Equipos - La Liga', 'Equipos - Serie A'];
-
-    const GAME_MODE = {
-        LOCAL: 'local',
-        DAILY: 'diario'
-    };
-
-    const API_BASE_URL = String(window.API_BASE_URL || 'https://footlel-backend.onrender.com').replace(/\/+$/, '');
-
-    const API_ENDPOINTS = {
-        START_GAME: `${API_BASE_URL}/game/start`,
-        START_GAME_ALT: `${API_BASE_URL}/game/start-game`,
-        FINISH_GAME: `${API_BASE_URL}/game/finish`,
-        PLAYER_ONE_GUESS: `${API_BASE_URL}/game/player-guess`,
-        PLAYER_TWO_GUESS: `${API_BASE_URL}/game/player2-guess`,
-        AI_GUESS: `${API_BASE_URL}/game/ai-guess`
-    };
-
-    function resolveAssetUrl(relPath) {
-        try {
-            return new URL(`${IMAGES_BASE_PATH}/${relPath}`, window.location.href).href;
-        } catch {
-            return `${IMAGES_BASE_PATH}/${relPath}`;
-        }
-    }
+    const T = window.FootlelTateti, C = T.buildStandardConfig(window.API_BASE_URL);
+    const { IMAGES_BASE_PATH, CLUB_LEAGUE_FOLDERS, resolveAssetUrl, FALLBACK_PLAYERS_ROSTER, formatBackendError, normalizeSearchText } = T;
+    const { RESULT_DISPLAY_DELAY_MS, REACTION_POPUP_DURATION_MS, BUTTON_ERROR_DURATION_MS, AUTOCOMPLETE_MIN_CHARS, AUTOCOMPLETE_MAX_RESULTS, AUTOCOMPLETE_DEBOUNCE_MS, DAILY_MODE_STORAGE_KEY, PLAYERS_CSV_PATH, PLAYERS_CSV_ALT_PATH, FALLBACK_SHIELD_IMG, API_BASE_URL, API_ENDPOINTS } = C;
+    const GAME_MODE = { LOCAL: 'local', DAILY: 'diario' };
 
     /* ─────────────────────────────────────────────
        2. CONDITION CATALOG
-       Uses relative paths + `new URL(..., window.location.href)` so every
-       crest/flag loads in file://, Live Server, and Vite/Netlify builds.
     ───────────────────────────────────────────── */
-    const CLUB_CATALOG = [
-        {
-            id: 'bayer-leverkusen',
-            name: 'Bayer Leverkusen',
-            aliases: ['Bayer Leverkusen', 'Bayer 04 Leverkusen', 'Leverkusen'],
-            relPath: 'Equipo - Bundesliga/bayer-leverkusen-logo-footylogos.png',
-            img: resolveAssetUrl('Equipo - Bundesliga/bayer-leverkusen-logo-footylogos.png')
-        },
-        {
-            id: 'bayern-munich',
-            name: 'Bayern Munich',
-            aliases: ['Bayern Múnich', 'Bayern Munich', 'FC Bayern Munich', 'FC Bayern München', 'Bayern'],
-            relPath: 'Equipo - Bundesliga/bayern-munich-logo-footylogos.png',
-            img: resolveAssetUrl('Equipo - Bundesliga/bayern-munich-logo-footylogos.png')
-        },
-        {
-            id: 'borussia-dortmund',
-            name: 'Borussia Dortmund',
-            aliases: ['Borussia Dortmund', 'Dortmund', 'BVB'],
-            relPath: 'Equipo - Bundesliga/borussia-dortmund-logo-footylogos.png',
-            img: resolveAssetUrl('Equipo - Bundesliga/borussia-dortmund-logo-footylogos.png')
-        },
-        {
-            id: 'atletico-madrid',
-            name: 'Atlético Madrid',
-            aliases: ['Atlético de Madrid', 'Atlético Madrid', 'Atletico de Madrid', 'Atletico Madrid'],
-            relPath: 'Equipos - La Liga/atletico-madrid-logo-footylogos.png',
-            img: resolveAssetUrl('Equipos - La Liga/atletico-madrid-logo-footylogos.png')
-        },
-        {
-            id: 'fc-barcelona',
-            name: 'FC Barcelona',
-            aliases: ['FC Barcelona', 'Barcelona', 'Barça'],
-            relPath: 'Equipos - La Liga/fc-barcelona-logo-footylogos.png',
-            img: resolveAssetUrl('Equipos - La Liga/fc-barcelona-logo-footylogos.png')
-        },
-        {
-            id: 'real-madrid',
-            name: 'Real Madrid',
-            aliases: ['Real Madrid', 'Real Madrid CF'],
-            relPath: 'Equipos - La Liga/real-madrid-logo-footylogos.png',
-            img: resolveAssetUrl('Equipos - La Liga/real-madrid-logo-footylogos.png')
-        },
-        {
-            id: 'arsenal',
-            name: 'Arsenal',
-            aliases: ['Arsenal', 'Arsenal FC'],
-            relPath: 'Equipos - Premier League/arsenal-logo-footylogos.png',
-            img: resolveAssetUrl('Equipos - Premier League/arsenal-logo-footylogos.png')
-        },
-        {
-            id: 'chelsea',
-            name: 'Chelsea',
-            aliases: ['Chelsea', 'Chelsea FC'],
-            relPath: 'Equipos - Premier League/chelsea-logo-footylogos.png',
-            img: resolveAssetUrl('Equipos - Premier League/chelsea-logo-footylogos.png')
-        },
-        {
-            id: 'liverpool-fc',
-            name: 'Liverpool FC',
-            aliases: ['Liverpool', 'Liverpool FC'],
-            relPath: 'Equipos - Premier League/liverpool-fc-logo-footylogos.png',
-            img: resolveAssetUrl('Equipos - Premier League/liverpool-fc-logo-footylogos.png')
-        },
-        {
-            id: 'manchester-city',
-            name: 'Manchester City',
-            aliases: ['Manchester City', 'Man City'],
-            relPath: 'Equipos - Premier League/manchester-city-logo-footylogos.png',
-            img: resolveAssetUrl('Equipos - Premier League/manchester-city-logo-footylogos.png')
-        },
-        {
-            id: 'manchester-united',
-            name: 'Manchester United',
-            aliases: ['Manchester United', 'Man United', 'Man Utd'],
-            relPath: 'Equipos - Premier League/manchester-united-logo-footylogos.png',
-            img: resolveAssetUrl('Equipos - Premier League/manchester-united-logo-footylogos.png')
-        },
-        {
-            id: 'tottenham-hotspur',
-            name: 'Tottenham Hotspur',
-            aliases: ['Tottenham', 'Tottenham Hotspur', 'Spurs'],
-            relPath: 'Equipos - Premier League/tottenham-hotspur-logo-footylogos.png',
-            img: resolveAssetUrl('Equipos - Premier League/tottenham-hotspur-logo-footylogos.png')
-        },
-        {
-            id: 'inter-milan',
-            name: 'Inter de Milán',
-            aliases: ['Inter de Milán', 'Inter de Milan', 'Inter Milan', 'FC Internazionale', 'Internazionale', 'Inter'],
-            relPath: 'Equipos - Serie A/inter-milan-logo-footylogos.png',
-            img: resolveAssetUrl('Equipos - Serie A/inter-milan-logo-footylogos.png')
-        },
-        {
-            id: 'ac-milan',
-            name: 'AC Milan',
-            aliases: ['AC Milan', 'A.C. Milan', 'AC Milán'],
-            relPath: 'Equipos - Serie A/ac-milan-logo-footylogos.png',
-            img: resolveAssetUrl('Equipos - Serie A/ac-milan-logo-footylogos.png')
-        },
-        {
-            id: 'juventus',
-            name: 'Juventus',
-            aliases: ['Juventus', 'Juventus FC'],
-            relPath: 'Equipos - Serie A/juventus-logo-footylogos.png',
-            img: resolveAssetUrl('Equipos - Serie A/juventus-logo-footylogos.png')
-        },
-        {
-            id: 'lazio',
-            name: 'Lazio',
-            aliases: ['Lazio', 'SS Lazio'],
-            relPath: 'Equipos - Serie A/lazio-logo-footylogos.png',
-            img: resolveAssetUrl('Equipos - Serie A/lazio-logo-footylogos.png')
-        },
-        {
-            id: 'roma',
-            name: 'Roma',
-            aliases: ['AS Roma', 'Roma'],
-            relPath: 'Equipos - Serie A/roma-logo-footylogos.png',
-            img: resolveAssetUrl('Equipos - Serie A/roma-logo-footylogos.png')
-        }
-    ];
-
-    const NATION_CATALOG = [
-        {
-            id: 'argentina',
-            name: 'Argentina',
-            aliases: ['Argentina'],
-            relPath: 'Selecciones/argentina-national-team-logo-footylogos.png',
-            img: resolveAssetUrl('Selecciones/argentina-national-team-logo-footylogos.png')
-        },
-        {
-            id: 'england',
-            name: 'Inglaterra',
-            aliases: ['Inglaterra', 'England'],
-            relPath: 'Selecciones/england-national-team-logo-footylogos.png',
-            img: resolveAssetUrl('Selecciones/england-national-team-logo-footylogos.png')
-        },
-        {
-            id: 'france',
-            name: 'Francia',
-            aliases: ['Francia', 'France'],
-            relPath: 'Selecciones/france-national-team-logo-footylogos.png',
-            img: resolveAssetUrl('Selecciones/france-national-team-logo-footylogos.png')
-        },
-        {
-            id: 'italy',
-            name: 'Italia',
-            aliases: ['Italia', 'Italy'],
-            relPath: 'Selecciones/italy-national-team-logo-footylogos.png',
-            img: resolveAssetUrl('Selecciones/italy-national-team-logo-footylogos.png')
-        },
-        {
-            id: 'spain',
-            name: 'España',
-            aliases: ['España', 'Espana', 'Spain'],
-            relPath: 'Selecciones/spain-national-team-logo-footylogos.png',
-            img: resolveAssetUrl('Selecciones/spain-national-team-logo-footylogos.png')
-        },
-        {
-            id: 'brazil',
-            name: 'Brasil',
-            aliases: ['Brasil', 'Brazil', 'brazil', 'brasil'],
-            relPath: 'Selecciones/brazil-national-team-logo-footylogos.png',
-            img: resolveAssetUrl('Selecciones/brazil-national-team-logo-footylogos.png')
-        }
-    ];
+    const CLUB_CATALOG = T.getClubCatalog();
+    const NATION_CATALOG = T.getNationCatalog();
 
     /* ─────────────────────────────────────────────
        3. GAME STATE
@@ -508,31 +301,6 @@
             document.getElementById('cond-left-2')
         ]
     };
-
-    const FALLBACK_PLAYERS_ROSTER = [
-        'Fernando Torres', 'Hernán Crespo', 'Frank Lampard', 'Gianfranco Zola', 'Claude Makélélé',
-        'David Silva', 'Sergio Agüero', 'Joe Hart', 'Mario Balotelli', 'Bacary Sagna',
-        'Juan Mata',
-        'Juan Sebastián Verón', 'Wayne Rooney', 'Matteo Darmian', 'Patrice Evra', 'Javier Mascherano',
-        'Pepe Reina', 'Steven Gerrard', 'Andrea Dossena', 'Djibril Cissé',
-        'Emiliano Martínez', 'Ian Wright', 'Riccardo Calafiori', 'Thierry Henry', 'Cesc Fàbregas',
-        'David Platt', 'Roberto Soldado', 'Osvaldo Ardiles', 'Gary Lineker',
-        'Guglielmo Vicario', 'David Ginola', 'Xavi Hernández', 'Lionel Messi', 'Marcus Rashford',
-        'Demetrio Albertini', 'Samuel Umtiti', 'Sergio Ramos', 'Ángel Di María', 'David Beckham',
-        'Fabio Cannavaro', 'Karim Benzema', 'Koke', 'Ángel Correa', 'Kieran Trippier',
-        'Giacomo Raspadori', 'Antoine Griezmann', 'Josep Martínez', 'Javier Zanetti', 'Ashley Young',
-        'Nicolò Barella', 'Marcus Thuram', 'Samu Castillejo', 'Lucas Biglia', 'Alessandro Nesta',
-        'Mathieu Flamini', 'Kyle Walker', 'Álvaro Morata', 'Paulo Dybala', 'Gianluigi Buffon',
-        'Paul Pogba', 'Iago Falque', 'Erik Lamela', 'Chris Smalling', 'Francesco Totti',
-        'Steven Nzonzi', 'Mario Gila', 'Valentín "Taty" Castellanos', 'Paul Gascoigne', 'Ciro Immobile',
-        'Matteo Guendouzi', 'Javi Martínez', 'Martín Demichelis', 'Owen Hargreaves', 'Luca Toni',
-        'Franck Ribéry', 'Paco Alcácer', 'Leonardo Balerdi', 'Jude Bellingham', 'Luca Reggiani',
-        'Ousmane Dembélé', 'Álex Grimaldo', 'Exequiel Palacios', 'Jarell Quansah', 'Andrea Natali',
-        'Martin Terrier', 'Gabriel Martinelli', 'Thiago Silva', 'Alisson Becker', 'Ederson',
-        'Antony', 'Richarlison', 'Samuel Lino', 'Raphinha', 'Vinícius Júnior',
-        'Kaká', 'Marquinhos', 'Adriano', 'Alex Sandro', 'Felipe Anderson',
-        'Paulinho', 'Philippe Coutinho', 'Reinier'
-    ];
 
     let availablePlayers = [...FALLBACK_PLAYERS_ROSTER];
     let autocompleteDebounceId = null;
@@ -604,59 +372,10 @@
     }
 
     /* ─────────────────────────────────────────────
-       5.1 BACKEND ERROR FORMATTER & DAILY COMPLETED MODAL
+       5.1 DAILY COMPLETED MODAL
     ───────────────────────────────────────────── */
     let lastStartBackendDetail = null;
     let dailyClockIntervalId = null;
-
-    function formatBackendError(rawMsg) {
-        if (window.FootlelPrefs && typeof window.FootlelPrefs.formatBackendError === 'function') {
-            return window.FootlelPrefs.formatBackendError(rawMsg);
-        }
-        if (!rawMsg) return 'Ocurrió un error inesperado.';
-        let msg = String(rawMsg).trim();
-        if (msg.startsWith('{')) {
-            try {
-                const parsed = JSON.parse(msg);
-                if (parsed && (parsed.detail || parsed.message)) {
-                    msg = String(parsed.detail || parsed.message).trim();
-                }
-            } catch (_) {}
-        }
-        msg = msg.replace(/^error(\s+de\s+[a-záéíóúñ\s]+)?:\s*/i, '');
-        msg = msg
-            .replace(/\bcontrasenias\b/gi, 'contraseñas')
-            .replace(/\bcontrasenia\b/gi, 'contraseña')
-            .replace(/\binvalidos\b/gi, 'inválidos')
-            .replace(/\binvalidas\b/gi, 'inválidas')
-            .replace(/\binvalido\b/gi, 'inválido')
-            .replace(/\binvalida\b/gi, 'inválida')
-            .replace(/\bcodigos\b/gi, 'códigos')
-            .replace(/\bcodigo\b/gi, 'código')
-            .replace(/\bcorreo\s+electronico\b/gi, 'correo electrónico')
-            .replace(/\belectronico\b/gi, 'electrónico')
-            .replace(/\bnumeros\b/gi, 'números')
-            .replace(/\bnumero\b/gi, 'número')
-            .replace(/\btelefono\b/gi, 'teléfono')
-            .replace(/\bsesion\b/gi, 'sesión')
-            .replace(/\bverificacion\b/gi, 'verificación')
-            .replace(/\bautenticacion\b/gi, 'autenticación')
-            .replace(/\bconfiguracion\b/gi, 'configuración')
-            .replace(/\binformacion\b/gi, 'información')
-            .replace(/\bconexion\b/gi, 'conexión')
-            .replace(/\boperacion\b/gi, 'operación')
-            .replace(/\bmanana\b/gi, 'mañana')
-            .replace(/\bminimo\b/gi, 'mínimo')
-            .replace(/\bmaximo\b/gi, 'máximo')
-            .replace(/\bexito\b/gi, 'éxito');
-        if (msg.length > 0) {
-            msg = msg.charAt(0).toUpperCase() + msg.slice(1);
-        }
-        if (msg.length > 0 && !/[.!?]$/.test(msg)) {
-            msg += '.';
-        }
-        return msg;
-    }
 
     const GUEST_DAILY_ERROR_MESSAGE =
         'El Desafío Diario es exclusivo para usuarios registrados. Iniciá sesión o creá tu cuenta gratis para jugar.';
@@ -764,72 +483,11 @@
 
     // Ensures a valid JWT is present in localStorage before calling /game/* endpoints.
     async function ensureAuthToken() {
-        let token = localStorage.getItem('footlel_token');
-        if (token && token !== 'null' && token !== 'undefined') return token;
-        if (localStorage.getItem('footlel_guest') === 'true') {
-            try {
-                const res = await fetch(`${API_BASE_URL}/auth/guest-login`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' }
-                });
-                if (res.ok) {
-                    const data = await res.json();
-                    const newToken = data && (data.access_token || data.token || data.jwt || (typeof data === 'string' ? data : null));
-                    if (newToken) {
-                        localStorage.setItem('footlel_token', newToken);
-                        return newToken;
-                    }
-                }
-            } catch (e) {
-                console.warn('No se pudo renovar el token de invitado:', e);
-            }
-        }
-        return localStorage.getItem('footlel_token');
-    }
-
-    // POST /game/start (active backend route); if 404, fall back to /game/start-game.
-    async function postStartGame(options) {
-        const response = await fetch(API_ENDPOINTS.START_GAME, options);
-        if (response.status === 404) {
-            console.warn('/game/start returned 404, falling back to /game/start-game');
-            return fetch(API_ENDPOINTS.START_GAME_ALT, options);
-        }
-        return response;
+        return window.FootlelTateti.ensureAuthToken(API_BASE_URL);
     }
 
     async function startRoundRequest(token, isDailyChallenge) {
-        let response = await postStartGame({
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': 'Bearer ' + token
-            },
-            body: JSON.stringify({ is_last_round: false, is_daily_challenge: Boolean(isDailyChallenge) })
-        });
-
-        // Fallback 1: Backend removed is_last_round from StartGameOptions with strict schema validation
-        if (response.status === 422) {
-            console.warn('/game/start returned 422 with is_last_round, retrying with { is_daily_challenge }');
-            response = await postStartGame({
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': 'Bearer ' + token
-                },
-                body: JSON.stringify({ is_daily_challenge: Boolean(isDailyChallenge) })
-            });
-        }
-
-        // Fallback 2: Legacy schema without body
-        if (response.status === 422) {
-            console.warn('/game/start returned 422 with body, retrying immediately without body');
-            response = await postStartGame({
-                method: 'POST',
-                headers: { 'Authorization': 'Bearer ' + token }
-            });
-        }
-
-        return response;
+        return window.FootlelTateti.startRoundRequest(API_ENDPOINTS, token, isDailyChallenge);
     }
 
     function clearCachedUserStats() {
@@ -968,49 +626,26 @@
     // client-mocked board (which would never match the backend's real player_names_matrix).
     function showFatalStartError(backendDetail) {
         stopRoundTimer();
-        const main = document.querySelector('.main-content') || document.body;
-        const existing = main.querySelector('.connection-error-notice');
-        if (existing) existing.remove();
-
         const hasBackendDetail = Boolean(backendDetail && String(backendDetail).trim());
         const isGuestDailyError =
             hasBackendDetail &&
             (backendDetail === GUEST_DAILY_ERROR_MESSAGE || isDailyChallengeStateError(backendDetail));
 
-        const titleText = hasBackendDetail
-            ? 'No se pudo iniciar la partida'
-            : 'No pudimos conectar con el servidor';
+        const titleText = hasBackendDetail ? 'No se pudo iniciar la partida' : 'No pudimos conectar con el servidor';
         const subtitleText = isGuestDailyError
             ? GUEST_DAILY_ERROR_MESSAGE
-            : hasBackendDetail
-                ? formatBackendError(backendDetail)
-                : 'Probá recargar la página en unos segundos.';
+            : hasBackendDetail ? formatBackendError(backendDetail) : 'Probá recargar la página en unos segundos.';
 
-        const primaryActionHtml = isGuestDailyError
-            ? '<a href="login.html" class="connection-error-btn">Iniciar Sesión</a>'
-            : '<button type="button" class="connection-error-btn" onclick="location.reload()">Reintentar</button>';
-
-        const notice = document.createElement('div');
-        notice.className = 'connection-error-notice';
-        notice.setAttribute('role', 'alert');
-        notice.innerHTML = `
-            <div class="connection-error-header">
-                <svg class="error-alert-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <circle cx="12" cy="12" r="10"/>
-                    <line x1="12" y1="8" x2="12" y2="12"/>
-                    <line x1="12" y1="16" x2="12.01" y2="16"/>
-                </svg>
-                <p class="connection-error-title"></p>
-            </div>
-            <p class="connection-error-subtitle"></p>
-            <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;">
-                ${primaryActionHtml}
-                <a href="modalidades.html" class="connection-error-btn" style="background:transparent;border:1px solid rgba(255,255,255,0.28);">Volver</a>
-            </div>
-        `;
-        notice.querySelector('.connection-error-title').textContent = titleText;
-        notice.querySelector('.connection-error-subtitle').textContent = subtitleText;
-        main.prepend(notice);
+        window.FootlelTateti.showFatalStartErrorNotice(
+            document.querySelector('.main-content') || document.body,
+            titleText,
+            subtitleText,
+            {
+                primaryActionHtml: isGuestDailyError
+                    ? '<a href="login.html" class="connection-error-btn">Iniciar Sesión</a>'
+                    : undefined
+            }
+        );
     }
 
     function getCurrentUserStrid() {
@@ -1778,90 +1413,17 @@
     /* ─────────────────────────────────────────────
        11. UI FEEDBACK
     ───────────────────────────────────────────── */
-    const SUCCESS_REACTIONS = [
-        { src: '../../assets/images/Festejo/CR7-festejo.png', text: '¡SIUUU! Adentro y a cobrar' },
-        { src: '../../assets/images/Festejo/Julian-festejo.png', text: '¡Pica la Araña! Qué pedazo de acierto' },
-        { src: '../../assets/images/Festejo/Messi-festejo.png', text: '¡Golazo! La clavaste en el ángulo' },
-        { src: '../../assets/images/Festejo/Neymar-festejo.png', text: '¡Ousadia e Alegria! Adentro' },
-        { src: '../../assets/images/Festejo/Riquelme-festejo.png', text: '¡Fútbol champagne! Qué bien la viste' }
-    ];
-
-    const ERROR_REACTIONS = [
-        { src: '../../assets/images/Errado/Asamoah-erra.png', text: '¡Nooo Gyan! Reventaste el travesaño...' },
-        { src: '../../assets/images/Errado/Baggio-erra.png', text: '¡La mandaste a las nubes como Baggio!' },
-        { src: '../../assets/images/Errado/Cavani-erra.png', text: '¡No se puede creer el gol que erraste abajo del arco!' },
-        { src: '../../assets/images/Errado/Fabbiani-erra.png', text: '¡Ta tan ta tan... Nooo Fabbiani!' },
-        { src: '../../assets/images/Errado/Higuan-erra.png', text: '¡Nooo Pipa! Era por abajo...' }
-    ];
-
-    function getRandomReaction(reactionsArray) {
-        return reactionsArray[Math.floor(Math.random() * reactionsArray.length)];
-    }
-
     function showReactionPopup(popupElement) {
-        const isSuccess = popupElement === dom.popupSuccess || popupElement.classList.contains('success');
-        const reaction = getRandomReaction(isSuccess ? SUCCESS_REACTIONS : ERROR_REACTIONS);
-        const imgElement = popupElement.querySelector('.reaction-img');
-        const textElement = popupElement.querySelector('.reaction-text');
-
-        if (textElement && reaction) {
-            textElement.textContent = (window.FootlelPrefs && typeof window.FootlelPrefs.t === 'function')
-                ? window.FootlelPrefs.t(reaction.text)
-                : reaction.text;
-        }
-
-        const revealPopup = () => {
-            popupElement.classList.add('show');
-            setTimeout(() => {
-                popupElement.classList.remove('show');
-                if (imgElement) {
-                    imgElement.onload = null;
-                    imgElement.onerror = null;
-                    imgElement.removeAttribute('src');
-                }
-            }, REACTION_POPUP_DURATION_MS);
-        };
-
-        if (imgElement && reaction) {
-            imgElement.onload = () => {
-                imgElement.style.display = '';
-                revealPopup();
-            };
-            imgElement.onerror = () => {
-                imgElement.style.display = 'none';
-                revealPopup();
-            };
-            imgElement.src = reaction.src;
-        } else {
-            revealPopup();
-        }
+        const isSuccess = popupElement === dom.popupSuccess || (popupElement && popupElement.classList.contains('success'));
+        window.FootlelTateti.showReactionPopup(popupElement, isSuccess, REACTION_POPUP_DURATION_MS);
     }
 
     function showButtonError(message) {
-        const translatedMsg = (window.FootlelPrefs && typeof window.FootlelPrefs.t === 'function')
-            ? window.FootlelPrefs.t(message)
-            : message;
-        dom.btnConfirm.textContent = translatedMsg;
-        dom.btnConfirm.style.backgroundColor = '#F44336';
-        dom.btnConfirm.style.transform = 'scale(1.05)';
-
-        setTimeout(() => {
-            dom.btnConfirm.textContent = (window.FootlelPrefs && typeof window.FootlelPrefs.t === 'function')
-                ? window.FootlelPrefs.t('Confirmar Jugada')
-                : 'Confirmar Jugada';
-            dom.btnConfirm.style.backgroundColor = '';
-            dom.btnConfirm.style.transform = '';
-        }, BUTTON_ERROR_DURATION_MS);
+        window.FootlelTateti.showButtonError(dom.btnConfirm, message, BUTTON_ERROR_DURATION_MS);
     }
 
     function renderPlayerMark(cell, player) {
-        // Injects the visible "X" / "O" mark into the conquered cell.
-        // .playable-cell already centers its content (see tateti.css),
-        // so no extra positioning is needed here.
-        const mark = document.createElement('span');
-        mark.className = `cell-mark ${player === 1 ? 'mark-x' : 'mark-o'}`;
-        mark.textContent = player === 1 ? 'X' : 'O';
-        cell.appendChild(mark);
+        window.FootlelTateti.renderPlayerMark(cell, player);
     }
 
     /* ─────────────────────────────────────────────
@@ -2009,66 +1571,8 @@
     /* ─────────────────────────────────────────────
        13. AUTOCOMPLETE (PLAYER SEARCH)
     ───────────────────────────────────────────── */
-    function normalizeSearchText(str) {
-        return String(str)
-            .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-            .toLowerCase()
-            .trim();
-    }
-
-    function parsePlayerRosterText(rawText) {
-        return [...new Set(
-            String(rawText)
-                .split(/\r?\n/)
-                .map(line => {
-                    const trimmedLine = line.trim();
-                    if (!trimmedLine) return '';
-                    // Supports both plain-text lines (data-jugadores.txt) and CSV rows (data-*.csv)
-                    const firstCol = trimmedLine.includes(',')
-                        ? trimmedLine.split(',')[0]
-                        : trimmedLine;
-                    return firstCol.trim().replace(/^"|"$/g, '').trim();
-                })
-                .filter(name => name.length > 0 && !name.toLowerCase().startsWith('player_name'))
-        )];
-    }
-
     async function loadPlayerRoster() {
-        availablePlayers = [...FALLBACK_PLAYERS_ROSTER];
-        if (window.location.protocol === 'file:') {
-            console.info(`Usando catálogo embebido en memoria (${availablePlayers.length} jugadores).`);
-            return;
-        }
-
-        const candidateUrls = [...new Set([
-            PLAYERS_CSV_URL,
-            PLAYERS_CSV_PATH,
-            PLAYERS_CSV_ALT_URL,
-            PLAYERS_CSV_ALT_PATH,
-            '/assets/data/data-jugadores.txt',
-            '/assets/data/data-1790367964874.csv'
-        ])];
-
-        for (const url of candidateUrls) {
-            try {
-                const response = await fetch(url);
-                if (!response.ok) continue;
-
-                const csvText = await response.text();
-                if (csvText.trim().startsWith('<')) continue; // Avoid HTML 404/SPA fallback
-
-                const parsed = parsePlayerRosterText(csvText);
-
-                if (parsed.length > 0) {
-                    availablePlayers = parsed;
-                    console.info(`Listado de jugadores cargado: ${availablePlayers.length} nombres desde ${url}.`);
-                    return;
-                }
-            } catch (error) {
-                console.warn(`Intento de carga de jugadores falló para ${url}:`, error);
-            }
-        }
-        console.info(`Usando catálogo embebido de respaldo (${availablePlayers.length} jugadores).`);
+        availablePlayers = await window.FootlelTateti.loadPlayerRoster(PLAYERS_CSV_PATH, PLAYERS_CSV_ALT_PATH);
     }
 
     function handleSearchInput() {
