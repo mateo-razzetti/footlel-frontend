@@ -1,12 +1,9 @@
 player_name,nationality,premier,la_liga,serie_a,bundesliga
-José Antonio Reyes,España,Arsenal,NULL,NULL,NULL
 Emiliano Martínez,Argentina,Arsenal,NULL,NULL,NULL
 Ian Wright,Inglaterra,Arsenal,NULL,NULL,NULL
 Riccardo Calafiori,Italia,Arsenal,NULL,NULL,NULL
 Thierry Henry,Francia,Arsenal,NULL,NULL,NULL
 Cesc Fàbregas,España,Arsenal,NULL,NULL,NULL
-Tony Adams,Inglaterra,Arsenal,NULL,NULL,NULL
-Patrick Vieira,Francia,Arsenal,NULL,NULL,NULL
 Gabriel Martinelli,Brazil,Arsenal,NULL,NULL,NULL
 Fernando Torres,España,Chelsea,NULL,NULL,NULL
 Hernán Crespo,Argentina,Chelsea,NULL,NULL,NULL
@@ -25,10 +22,6 @@ Sergio Agüero,Argentina,Manchester City,NULL,NULL,NULL
 Joe Hart,Inglaterra,Manchester City,NULL,NULL,NULL
 Mario Balotelli,Italia,Manchester City,NULL,NULL,NULL
 Bacary Sagna,Francia,Manchester City,NULL,NULL,NULL
-Rodri,España,Manchester City,NULL,NULL,NULL
-Nicolás Otamendi,Argentina,Manchester City,NULL,NULL,NULL
-Gianluigi Donnarumma,Italia,Manchester City,NULL,NULL,NULL
-Benjamin Mendy,Francia,Manchester City,NULL,NULL,NULL
 Ederson,Brazil,Manchester City,NULL,NULL,NULL
 Juan Mata,España,Manchester United,NULL,NULL,NULL
 Juan Sebastián Verón,Argentina,Manchester United,NULL,NULL,NULL
@@ -80,6 +73,7 @@ Marcus Thuram,Francia,NULL,NULL,Inter de Milán,NULL
 Adriano,Brazil,NULL,NULL,Inter de Milán,NULL
 Álvaro Morata,España,NULL,NULL,Juventus,NULL
 Paulo Dybala,Argentina,NULL,NULL,Juventus,NULL
+David Platt,Inglaterra,NULL,NULL,Juventus,NULL
 Gianluigi Buffon,Italia,NULL,NULL,Juventus,NULL
 Paul Pogba,Francia,NULL,NULL,Juventus,NULL
 Alex Sandro,Brazil,NULL,NULL,Juventus,NULL

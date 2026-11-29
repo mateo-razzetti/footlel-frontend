@@ -11,6 +11,7 @@
     <link rel="stylesheet" href="../../assets/styles/nueva-clave.css">
     <!-- Global preferences (theme + animations) -->
     <script src="../../assets/scripts/global-preferences.js" defer></script>
+    <script src="../../assets/scripts/page-shared.js" defer></script>
     <!-- User preferences (light mode / animations) -->
     <link rel="stylesheet" href="../../assets/styles/global-preferences.css">
 </head>
@@ -84,41 +85,12 @@
     <script>
         const API_BASE_URL = String(window.API_BASE_URL || 'https://footlel-backend.onrender.com').replace(/\/+$/, '');
 
-        const EYE_CLOSED = `
-            <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/>
-            <line x1="1" y1="1" x2="23" y2="23"/>`;
-
-        const EYE_OPEN = `
-            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
-            <circle cx="12" cy="12" r="3"/>`;
-
-        /* ── Eye toggle: single SVG mutated via innerHTML ── */
-        document.querySelectorAll('.toggle-visibility').forEach(btn => {
-            btn.addEventListener('click', () => {
-                const input   = document.getElementById(btn.dataset.target);
-                const svg     = document.getElementById(`eye-${btn.dataset.target}`);
-                const showing = input.type === 'text';
-
-                input.type    = showing ? 'password' : 'text';
-                svg.innerHTML = showing ? EYE_CLOSED : EYE_OPEN;
-                btn.setAttribute('aria-label', showing ? 'Mostrar contraseña' : 'Ocultar contraseña');
-            });
+        window.addEventListener('DOMContentLoaded', () => {
+            window.FootlelPageShared.bindPasswordToggles();
         });
 
         function extractBackendErrorDetail(data, fallbackMsg) {
-            if (!data) return fallbackMsg;
-            if (typeof data.detail === 'string' && data.detail.trim()) {
-                return data.detail.trim();
-            }
-            if (Array.isArray(data.detail) && data.detail.length > 0) {
-                const first = data.detail[0];
-                if (typeof first === 'string') return first;
-                if (first && typeof first.msg === 'string') return first.msg;
-            }
-            if (typeof data.message === 'string' && data.message.trim()) {
-                return data.message.trim();
-            }
-            return fallbackMsg;
+            return window.FootlelPageShared.extractBackendErrorDetail(data, fallbackMsg);
         }
 
         /* ── Sequential validation & Backend PATCH on submit ── */
